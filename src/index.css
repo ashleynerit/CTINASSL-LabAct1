@@ -582,6 +582,7 @@ button {
 }
 
 .auth-logo {
+  left: 20%;
   position: relative;
   width: min(100%, 640px, 70vh);
   transform: translateX(clamp(8px, 1vw, 14px));
@@ -940,6 +941,28 @@ button {
   flex-wrap: wrap;
 }
 
+.profile-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(230px, 1fr);
+  gap: 18px;
+}
+
+.profile-overview .profile-card {
+  margin: 18px 0;
+}
+
+.profile-delete-card {
+  align-content: center;
+  
+}
+
+@media (max-width: 768px) {
+  .profile-overview {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
+
 .profile-avatar {
   display: grid;
   width: 96px;
@@ -959,13 +982,215 @@ button {
 }
 
 .profile-details {
-  display: none;
+  flex: 1 1 200px;
+}
+
+.profile-details h2,
+.profile-details p {
+  margin: 0 0 6px;
 }
 
 .profile-divider {
   border: 0;
   border-top: 2px solid #497510;
   margin: 18px 0;
+}
+
+.profile-save-message {
+  margin: 0;
+  color: #36590b;
+}
+
+/* 1. Modal Container */
+.checkout-modal {
+  width: min(460px, calc(100vw - 28px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid #e9e3cf;
+  border-radius: 12px;
+  background: #fffdf0;
+  color: #242424;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 22%);
+}
+
+.checkout-modal::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+/* 2. Form Layout & Spacing Rhythm */
+.checkout-form {
+  box-sizing: border-box;
+  display: grid;
+  gap: 18px;
+  width: 100%;
+  margin: 0;
+  padding: 40px;
+  border: 1px solid #e9e3cf;
+  border-radius: 12px;
+  background: #fffdf0;
+}
+
+.checkout-modal .checkout-form {
+  border: 0;
+}
+
+/* 3. Typography & Header Grouping */
+.checkout-form h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.25;
+  color: #242424;
+}
+
+.checkout-form > p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #4a4a4a;
+}
+
+/* Pull subtitle tightly under the H2 */
+.checkout-form h2 + p {
+  margin-top: -8px;
+}
+
+/* Subtle separator card for the logged-in account line */
+.checkout-form > p:has(strong) {
+  padding: 8px 12px;
+  border: 1px solid #e9e3cf;
+  border-radius: 8px;
+  background: #faf6e4;
+  color: #242424;
+  font-size: 13px;
+}
+
+/* 4. Form Groups & Labels */
+.checkout-form .form-group {
+  display: grid;
+  gap: 6px;
+}
+
+.checkout-form .form-group label {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #242424;
+}
+
+/* 5. Unified Controls (Input, Textarea, Select) */
+.checkout-form .form-group input,
+.checkout-form textarea,
+.checkout-form select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid #d5d0bd;
+  border-radius: 8px;
+  background: #fffce6;
+  color: #242424;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.checkout-form .form-group input {
+  height: 40px;
+  padding: 0 12px;
+}
+
+.checkout-form textarea {
+  min-height: 76px;
+  resize: vertical;
+}
+
+.checkout-form .form-group input::placeholder,
+.checkout-form textarea::placeholder {
+  color: #858070;
+}
+
+/* Consistent Focus Ring Across All Controls */
+.checkout-form .form-group input:focus,
+.checkout-form textarea:focus,
+.checkout-form select:focus {
+  border-color: #497510;
+  outline: 2px solid #497510;
+  outline-offset: 1px;
+}
+
+/* 6. Helper Note & Error Spacing */
+.checkout-form .checkout-payment-note {
+  margin-top: -4px;
+  color: #666;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.checkout-form .profile-picture-error {
+  margin: 0;
+  font-size: 13px;
+}
+
+/* 7. Action Buttons Footer */
+.checkout-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+  padding-top: 14px;
+  border-top: 1px solid #e9e3cf;
+}
+
+.checkout-form-actions button {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.checkout-form-actions .primary-btn,
+.checkout-form-actions .secondary-btn {
+  padding: 9px 16px;
+}
+
+.secondary-btn {
+  padding: 11px 20px;
+  border: 1px solid #497510;
+  border-radius: 5px;
+  background: transparent;
+  color: #36590b;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.secondary-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+@media (max-height: 600px) {
+  .checkout-form {
+    gap: 5px;
+    padding: 10px;
+  }
+
+  .checkout-form h2 {
+    font-size: 18px;
+  }
+
+  .checkout-form .form-group input,
+  .checkout-form select {
+    min-height: 34px;
+    height: 34px;
+    padding: 5px 10px;
+  }
+
+  .checkout-form textarea {
+    min-height: 44px;
+  }
 }
 
 .profile-picture-actions {
@@ -979,11 +1204,12 @@ button {
 .profile-picture-upload {
   position: relative;
   display: inline-block;
-  padding: 8px 11px;
+  padding: 6px 9px;
   border-radius: 5px;
   background: #497510;
   color: #fffce6;
   cursor: pointer;
+  font-size: 18px;
   font-weight: 700;
 }
 

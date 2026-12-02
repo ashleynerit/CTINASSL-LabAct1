@@ -26,7 +26,14 @@ import { apiRequest } from "./utils/api";
 import "./index.css";
 
 function AppLayout() {
-  const { user, logout, updateProfile, loading: authLoading, authError } = useAuth();
+  const {
+    user,
+    logout,
+    updateProfile,
+    deleteAccount,
+    loading: authLoading,
+    authError
+  } = useAuth();
   const {
     cart,
     setCart,
@@ -173,6 +180,7 @@ function AppLayout() {
                   user={user}
                   cart={cart}
                   updateProfile={updateProfile}
+                  deleteAccount={deleteAccount}
                 />
               )}
           />
@@ -180,6 +188,7 @@ function AppLayout() {
             path="/cart"
             element={
               <Cart
+                key={user?.id || "signed-out"}
                 cart={cart}
                 setCart={setCart}
                 user={user}

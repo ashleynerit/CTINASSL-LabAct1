@@ -1,6 +1,12 @@
 import { useNavigate } from "react-router-dom";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiRequest } from "../utils/api";
+
+const PAYMENT_METHODS = [
+  { value: "cash_on_delivery", label: "Cash on Delivery" },
+  { value: "gcash", label: "GCash" },
+  { value: "bank_transfer", label: "Bank transfer" }
+];
 
 export default function Cart({
   cart,
@@ -15,12 +21,29 @@ export default function Cart({
   refreshProducts
 }) {
   const navigate = useNavigate();
+  const checkoutDialogRef = useRef(null);
   const [checkoutError, setCheckoutError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [showCheckoutForm, setShowCheckoutForm] = useState(false);
+  const [recipientName, setRecipientName] = useState(user?.name || "");
+  const [contactNumber, setContactNumber] = useState("");
+  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState(PAYMENT_METHODS[0].value);
   const total = cart.reduce(
     (sum, item) => sum + item.price * item.quantity,
     0
   );
+
+  useEffect(() => {
+    const dialog = checkoutDialogRef.current;
+    if (!dialog) return;
+
+    if (showCheckoutForm && !dialog.open) {
+      dialog.showModal();
+    } else if (!showCheckoutForm && dialog.open) {
+      dialog.close();
+    }
+  }, [showCheckoutForm]);
 
   const updateQuantity = (id, amount) => {
     setCart((previousCart) => previousCart.map((item) =>
@@ -30,16 +53,27 @@ export default function Cart({
     ));
   };
 
-  const checkout = async () => {
+  const openCheckout = () => {
     if (!user) {
       alert("Please log in before checking out.");
       navigate("/login");
       return;
     }
 
+    setCheckoutError("");
+    setShowCheckoutForm(true);
+  };
+
+  const checkout = async (event) => {
+    event.preventDefault();
     if (!cart.length || submitting || productsLoading ||
       cartLoading || cartSaving || cartError) return;
-    setCheckoutError("");
+
+    const details = {
+      recipientName: recipientName.trim(),
+      contactNumber: contactNumber.trim(),
+      address: deliveryAddress.trim()
+    };
 
     const unavailableItem = cart.find((item) => {
       const product = products.find((entry) => entry.id === item.id);
@@ -53,11 +87,16 @@ export default function Cart({
       return;
     }
 
+    if (!details.recipientName || !details.contactNumber || !details.address) {
+      setCheckoutError("Complete all delivery details before placing your order.");
+      return;
+    }
+
     setSubmitting(true);
     try {
       const result = await apiRequest("/api/orders", {
         method: "POST",
-        body: {}
+        body: { deliveryDetails: details, paymentMethod }
       });
       setOrders((previousOrders) => [result.order, ...previousOrders]);
       setCart([]);
@@ -129,13 +168,15 @@ export default function Cart({
           </table>
 
           <h2 className="cart-total">Total: ₱{total.toFixed(2)}</h2>
-          {checkoutError && (
+          {checkoutError && !showCheckoutForm && (
             <p className="profile-picture-error" role="alert">{checkoutError}</p>
           )}
           <button
             className="primary-btn"
-            onClick={checkout}
+            type="button"
+            onClick={openCheckout}
             disabled={
+              showCheckoutForm ||
               submitting ||
               productsLoading ||
               cartLoading ||
@@ -143,12 +184,115 @@ export default function Cart({
               Boolean(cartError)
             }
           >
-            {submitting
-              ? "PLACING ORDER..."
-              : cartSaving
-                ? "SAVING CART..."
-                : "CHECKOUT"}
+            {cartSaving ? "SAVING CART..." : "CHECKOUT"}
           </button>
+          <dialog
+            ref={checkoutDialogRef}
+            className="checkout-modal"
+            aria-labelledby="checkout-dialog-title"
+            onCancel={() => {
+              setShowCheckoutForm(false);
+              setCheckoutError("");
+            }}
+            onClose={() => {
+              setShowCheckoutForm(false);
+              setCheckoutError("");
+            }}
+          >
+            {showCheckoutForm && (
+              <form className="checkout-form" onSubmit={checkout}>
+                <h2 id="checkout-dialog-title">Delivery and payment</h2>
+                <p>Enter the details for this delivery.</p>
+                <p>
+                  <strong>Account:</strong> {user.name} ({user.email})
+                </p>
+                <div className="form-group">
+                  <label htmlFor="recipient-name">Recipient name</label>
+                  <input
+                    id="recipient-name"
+                    type="text"
+                    autoComplete="name"
+                    maxLength={100}
+                    value={recipientName}
+                    onChange={(event) => setRecipientName(event.target.value)}
+                    required
+                  />
+                </div>
+                <div className="form-group">
+                  <label htmlFor="contact-number">Contact number</label>
+                  <input
+                    id="contact-number"
+                    type="tel"
+                    autoComplete="tel"
+                    maxLength={30}
+                    value={contactNumber}
+                    onChange={(event) => setContactNumber(event.target.value)}
+                    required
+                  />
+                </div>
+                <div className="form-group">
+                  <label htmlFor="delivery-address">Delivery address</label>
+                  <textarea
+                    id="delivery-address"
+                    autoComplete="street-address"
+                    maxLength={500}
+                    placeholder="House or unit number, street, city, and other delivery details"
+                    value={deliveryAddress}
+                    onChange={(event) => setDeliveryAddress(event.target.value)}
+                    required
+                  />
+                </div>
+                <div className="form-group">
+                  <label htmlFor="payment-method">Payment method</label>
+                  <select
+                    id="payment-method"
+                    value={paymentMethod}
+                    onChange={(event) => setPaymentMethod(event.target.value)}
+                    required
+                  >
+                    {PAYMENT_METHODS.map((method) => (
+                      <option key={method.value} value={method.value}>
+                        {method.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <p className="checkout-payment-note">
+                  Your selection will be recorded with the order. Online payments
+                  are not processed by this site.
+                </p>
+                {checkoutError && (
+                  <p className="profile-picture-error" role="alert">{checkoutError}</p>
+                )}
+                <div className="checkout-form-actions">
+                  <button
+                    className="primary-btn"
+                    type="submit"
+                    disabled={
+                      submitting ||
+                      productsLoading ||
+                      cartLoading ||
+                      cartSaving ||
+                      Boolean(cartError)
+                    }
+                  >
+                    {submitting ? "PLACING ORDER..." : "PLACE ORDER"}
+                  </button>
+                  <button
+                    className="secondary-btn"
+                    type="button"
+                    onClick={() => {
+                      setShowCheckoutForm(false);
+                      setCheckoutError("");
+                    }}
+                    disabled={submitting}
+                  >
+                    Back to cart
+                  </button>
+                </div>
+              </form>
+            )}
+          </dialog>
         </>
       )}
     </main>

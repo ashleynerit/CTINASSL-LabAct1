@@ -49,6 +49,12 @@ export function AuthProvider({ children }) {
     return true;
   };
 
+  const deleteAccount = async () => {
+    await apiRequest("/api/auth/account", { method: "DELETE" });
+    setUser(null);
+    setAuthError("");
+  };
+
   const logout = async () => {
     setUser(null);
     setAuthError("");
@@ -61,6 +67,7 @@ export function AuthProvider({ children }) {
       login,
       logout,
       updateProfile,
+      deleteAccount,
       loading,
       authError
     }}>

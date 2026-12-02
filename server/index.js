@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import bcrypt from "bcryptjs";
 import MongoStore from "connect-mongo";
@@ -8,7 +10,7 @@ import dotenv from "dotenv";
 import express from "express";
 import session from "express-session";
 import helmet from "helmet";
-import { ObjectId } from "mongodb";
+import { GridFSBucket, ObjectId } from "mongodb";
 import { seriesIdSuffixes } from "../src/Data/products.js";
 import { initialProducts } from "../shared/initialProducts.js";
 import { connectToDatabase } from "./db.js";
@@ -60,13 +62,19 @@ const serializeOrder = (order) => ({
   customerId: order.customerId,
   customerName: order.customerName,
   email: order.email,
+  deliveryDetails: order.deliveryDetails || {
+    recipientName: order.customerName || "",
+    contactNumber: order.contactNumber || "",
+    address: order.deliveryAddress || ""
+  },
+  paymentMethod: order.paymentMethod || "",
   items: order.items,
   total: order.total,
   status: order.status,
   date: order.createdAt
 });
 
-const validateProductImage = (image) => {
+const validateProductImage = (image, maxBytes) => {
   if (image.startsWith("data:")) {
     const match = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/]+={0,2})$/.exec(image);
     if (!match) {
@@ -74,8 +82,11 @@ const validateProductImage = (image) => {
     }
 
     const bytes = Buffer.from(match[2], "base64");
-    if (bytes.length === 0 || bytes.length > 1024 * 1024) {
-      throw new HttpError(400, "Product images must be 1 MB or smaller.");
+    if (bytes.length === 0) {
+      throw new HttpError(400, "The selected image is empty.");
+    }
+    if (maxBytes !== undefined && bytes.length > maxBytes) {
+      throw new HttpError(400, "Profile pictures must be 1 MB or smaller.");
     }
 
     const signatures = {
@@ -191,6 +202,19 @@ const cartOwnerId = (request) => request.session.userId
 let database;
 let mongoClient;
 let sessionMiddleware;
+let productImageBucket;
+
+const getProductImageId = (image) => {
+  const match = typeof image === "string"
+    ? /^\/api\/product-images\/([a-f0-9]{24})$/i.exec(image)
+    : null;
+  return match ? new ObjectId(match[1]) : null;
+};
+
+const deleteStoredProductImage = async (image) => {
+  const imageId = getProductImageId(image);
+  if (imageId) await productImageBucket.delete(imageId);
+};
 
 const requireAuth = asyncRoute(async (request, response, next) => {
   if (!request.session.userId || !ObjectId.isValid(request.session.userId)) {
@@ -243,6 +267,45 @@ app.use("/product-images", express.static(
 ));
 app.use(express.json({ limit: "2mb" }));
 app.use((request, response, next) => {
+  const tabSessionId = request.get("X-Tab-Session");
+  if (tabSessionId && !/^[a-f0-9]{32}$/.test(tabSessionId)) {
+    return response.status(400).json({ error: "Invalid tab session." });
+  }
+
+  if (tabSessionId) {
+    const tabCookieName = `garden.sid.${tabSessionId}`;
+    const cookies = (request.headers.cookie || "")
+      .split(";")
+      .map((cookie) => cookie.trim())
+      .filter((cookie) =>
+        cookie && !cookie.startsWith("garden.sid=") &&
+        !cookie.startsWith(`${tabCookieName}=`)
+      );
+    const tabCookie = (request.headers.cookie || "")
+      .split(";")
+      .map((cookie) => cookie.trim())
+      .find((cookie) => cookie.startsWith(`${tabCookieName}=`));
+
+    if (tabCookie) {
+      cookies.push(`garden.sid=${tabCookie.slice(tabCookieName.length + 1)}`);
+    }
+    request.headers.cookie = cookies.join("; ");
+
+    const setHeader = response.setHeader;
+    response.setHeader = function (name, value) {
+      if (name.toLowerCase() === "set-cookie") {
+        const renameCookie = (cookie) =>
+          cookie.startsWith("garden.sid=")
+            ? `${tabCookieName}=${cookie.slice("garden.sid=".length)}`
+            : cookie;
+        value = Array.isArray(value)
+          ? value.map(renameCookie)
+          : renameCookie(value);
+      }
+      return setHeader.call(this, name, value);
+    };
+  }
+
   if (!sessionMiddleware) {
     return next(new Error("Session middleware is not ready."));
   }
@@ -411,14 +474,13 @@ app.patch("/api/auth/profile", requireAuth, asyncRoute(async (request, response)
   }
   if (request.body?.profilePicture !== undefined) {
     const picture = request.body.profilePicture;
-    if (picture !== null && (
-      typeof picture !== "string" ||
-      !picture.startsWith("data:image/") ||
-      picture.length > 1_500_000
-    )) {
-      throw new HttpError(400, "Choose an image smaller than 1 MB.");
+    if (picture === null) {
+      updates.profilePicture = null;
+    } else if (typeof picture === "string" && picture.startsWith("data:image/")) {
+      updates.profilePicture = validateProductImage(picture, 1024 * 1024);
+    } else {
+      throw new HttpError(400, "Choose a valid profile picture.");
     }
-    updates.profilePicture = picture;
   }
   if (Object.keys(updates).length === 0) {
     throw new HttpError(400, "No profile changes were provided.");
@@ -429,6 +491,29 @@ app.patch("/api/auth/profile", requireAuth, asyncRoute(async (request, response)
     { $set: updates }
   );
   response.json({ user: publicUser({ ...request.user, ...updates }) });
+}));
+
+app.delete("/api/auth/account", requireAuth, asyncRoute(async (request, response) => {
+  const userId = request.user._id;
+  await database.collection("carts").deleteOne({
+    _id: `user:${userId.toString()}`
+  });
+  const result = await database.collection("users").deleteOne({ _id: userId });
+  if (result.deletedCount !== 1) {
+    throw new HttpError(404, "Account not found.");
+  }
+
+  await new Promise((resolvePromise, rejectPromise) => {
+    request.session.destroy((error) =>
+      error ? rejectPromise(error) : resolvePromise()
+    );
+  });
+  response.clearCookie("garden.sid", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isProduction
+  });
+  response.status(204).end();
 }));
 
 app.get("/api/products", asyncRoute(async (request, response) => {
@@ -485,6 +570,98 @@ app.get("/api/products/:id/image", asyncRoute(async (request, response) => {
     .set("Cache-Control", "public, max-age=3600")
     .send(Buffer.from(match[2], "base64"));
 }));
+
+const productImageTypes = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif"
+]);
+
+const isValidImageBuffer = (contentType, bytes) => {
+  if (contentType === "image/png") {
+    return bytes.length >= 8 &&
+      bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  }
+  if (contentType === "image/jpeg") {
+    return bytes.length >= 3 &&
+      bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+  }
+  if (contentType === "image/webp") {
+    return bytes.length >= 12 &&
+      bytes.toString("ascii", 0, 4) === "RIFF" &&
+      bytes.toString("ascii", 8, 12) === "WEBP";
+  }
+  return contentType === "image/gif" && bytes.length >= 6 &&
+    ["GIF87a", "GIF89a"].includes(bytes.toString("ascii", 0, 6));
+};
+
+app.post(
+  "/api/admin/product-images",
+  requireAdmin,
+  express.raw({
+    type: [...productImageTypes],
+    limit: "100mb"
+  }),
+  asyncRoute(async (request, response) => {
+    const contentType = request.get("content-type");
+    const image = request.body;
+    if (!productImageTypes.has(contentType) || !Buffer.isBuffer(image) ||
+      image.length === 0 || !isValidImageBuffer(contentType, image)) {
+      throw new HttpError(400, "Upload a valid PNG, JPEG, WEBP, or GIF image.");
+    }
+
+    const extension = {
+      "image/png": "png",
+      "image/jpeg": "jpg",
+      "image/webp": "webp",
+      "image/gif": "gif"
+    }[contentType];
+    const upload = productImageBucket.openUploadStream(
+      `${randomBytes(16).toString("hex")}.${extension}`,
+      { metadata: { contentType } }
+    );
+    await pipeline(Readable.from([image]), upload);
+    response.status(201).json({
+      id: upload.id.toString(),
+      image: `/api/product-images/${upload.id.toString()}`
+    });
+  })
+);
+
+app.get("/api/product-images/:id", asyncRoute(async (request, response) => {
+  if (!ObjectId.isValid(request.params.id)) {
+    throw new HttpError(404, "Product image not found.");
+  }
+
+  const imageId = new ObjectId(request.params.id);
+  const [image] = await productImageBucket.find({ _id: imageId }).limit(1).toArray();
+  if (!image) {
+    throw new HttpError(404, "Product image not found.");
+  }
+
+  const contentType = image.metadata?.contentType;
+  if (!productImageTypes.has(contentType)) {
+    throw new HttpError(404, "Product image not found.");
+  }
+  response
+    .set("Content-Type", contentType)
+    .set("Content-Length", String(image.length))
+    .set("Cache-Control", "public, max-age=3600");
+  await pipeline(productImageBucket.openDownloadStream(imageId), response);
+}));
+
+app.delete(
+  "/api/admin/product-images/:id",
+  requireAdmin,
+  asyncRoute(async (request, response) => {
+    if (!ObjectId.isValid(request.params.id)) {
+      throw new HttpError(400, "Invalid product image ID.");
+    }
+    await productImageBucket.delete(new ObjectId(request.params.id));
+    response.status(204).end();
+  })
+);
 
 app.post("/api/admin/products", requireAdmin, asyncRoute(async (request, response) => {
   const id = String(request.body?.id || "").trim();
@@ -543,6 +720,13 @@ app.patch("/api/admin/products/:id", requireAdmin, asyncRoute(async (request, re
     { _id: currentProduct._id },
     { $set: { ...updates, updatedAt: new Date() } }
   );
+  if (currentProduct.image !== updates.image) {
+    try {
+      await deleteStoredProductImage(currentProduct.image);
+    } catch (error) {
+      console.error("Unable to remove the replaced product image.", error);
+    }
+  }
   response.json({
     product: serializeProduct({ _id: currentProduct._id, ...updates })
   });
@@ -550,6 +734,14 @@ app.patch("/api/admin/products/:id", requireAdmin, asyncRoute(async (request, re
 
 app.delete("/api/admin/products/:id", requireAdmin, asyncRoute(async (request, response) => {
   const productId = request.params.id;
+  const product = await database.collection("products").findOne(
+    { _id: productId },
+    { projection: { image: 1 } }
+  );
+  if (!product) {
+    throw new HttpError(404, "Product not found.");
+  }
+
   const activeOrder = await database.collection("orders").findOne({
     status: { $ne: "Cancelled" },
     "items.id": productId
@@ -561,6 +753,11 @@ app.delete("/api/admin/products/:id", requireAdmin, asyncRoute(async (request, r
   const result = await database.collection("products").deleteOne({ _id: productId });
   if (result.deletedCount === 0) {
     throw new HttpError(404, "Product not found.");
+  }
+  try {
+    await deleteStoredProductImage(product.image);
+  } catch (error) {
+    console.error("Unable to remove the deleted product image.", error);
   }
   response.status(204).end();
 }));
@@ -582,6 +779,35 @@ app.get("/api/orders/mine", requireAuth, asyncRoute(async (request, response) =>
 }));
 
 app.post("/api/orders", requireAuth, asyncRoute(async (request, response) => {
+  const requestedDelivery = request.body?.deliveryDetails;
+  const deliveryDetails = {
+    recipientName: typeof requestedDelivery?.recipientName === "string"
+      ? requestedDelivery.recipientName.trim()
+      : "",
+    contactNumber: typeof requestedDelivery?.contactNumber === "string"
+      ? requestedDelivery.contactNumber.trim()
+      : "",
+    address: typeof requestedDelivery?.address === "string"
+      ? requestedDelivery.address.trim()
+      : ""
+  };
+  const paymentMethod = request.body?.paymentMethod;
+  const validPaymentMethods = ["cash_on_delivery", "gcash", "bank_transfer"];
+  const phoneDigits = deliveryDetails.contactNumber.replace(/\D/g, "");
+  if (!deliveryDetails.recipientName || deliveryDetails.recipientName.length > 100) {
+    throw new HttpError(400, "Enter a recipient name of 1 to 100 characters.");
+  }
+  if (!/^[+0-9().\-\s]+$/.test(deliveryDetails.contactNumber) ||
+    phoneDigits.length < 7 || deliveryDetails.contactNumber.length > 30) {
+    throw new HttpError(400, "Enter a valid contact number.");
+  }
+  if (!deliveryDetails.address || deliveryDetails.address.length > 500) {
+    throw new HttpError(400, "Delivery address is required and must be 500 characters or fewer.");
+  }
+  if (!validPaymentMethods.includes(paymentMethod)) {
+    throw new HttpError(400, "Choose a valid payment method.");
+  }
+
   const cartCollection = database.collection("carts");
   const cartId = `user:${request.user._id.toString()}`;
   const checkoutToken = randomBytes(16).toString("hex");
@@ -650,6 +876,8 @@ app.post("/api/orders", requireAuth, asyncRoute(async (request, response) => {
       customerId: request.user._id.toString(),
       customerName: request.user.name,
       email: request.user.email,
+      deliveryDetails,
+      paymentMethod,
       items: orderItems,
       total: orderItems.reduce(
         (sum, item) => sum + Number(item.price) * item.quantity,
@@ -874,6 +1102,7 @@ async function startServer() {
   const connection = await connectToDatabase(mongoUri, databaseName);
   mongoClient = connection.client;
   database = connection.database;
+  productImageBucket = new GridFSBucket(database, { bucketName: "productImages" });
 
   await database.collection("users").createIndex({ email: 1 }, { unique: true });
   await database.collection("orders").createIndex({ customerId: 1, createdAt: -1 });

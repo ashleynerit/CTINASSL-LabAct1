@@ -8,6 +8,7 @@ export const bookSeries = [
   "Teenage Dream Series",
   "Casa Maria Series",
   "Days of Yore",
+  "Menacing Rendezvous Series",
   "Wonder Trilogy",
   "Stand Alones"
 ];
@@ -22,6 +23,7 @@ export const seriesIdSuffixes = {
   "Teenage Dream Series": "TDS",
   "Casa Maria Series": "CMS",
   "Days of Yore": "DOY",
+  "Menacing Rendezvous Series": "MRS",
   "Wonder Trilogy": "TRI",
   "Stand Alones": "SA",
   [UNASSIGNED_SERIES]: "UN"

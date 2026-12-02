@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   bookSeries,
   createProductId,
@@ -12,13 +12,11 @@ const EMPTY_FORM = {
   category: "Books",
   series: "",
   price: "",
-  stock: "",
-  image: ""
+  stock: ""
 };
 
 const DEFAULT_IMAGE =
   "https://placehold.co/400x500/F5EED8/497510?text=AGNIFIED";
-const MAX_IMAGE_SIZE = 1024 * 1024;
 const IMAGE_TYPES = new Set([
   "image/png",
   "image/jpeg",
@@ -33,13 +31,20 @@ export default function AdminProducts({ products, setProducts }) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [editingId, setEditingId] = useState(null);
   const [imagePreview, setImagePreview] = useState("");
+  const [imageFile, setImageFile] = useState(null);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!imagePreview.startsWith("blob:")) return undefined;
+    return () => URL.revokeObjectURL(imagePreview);
+  }, [imagePreview]);
 
   const resetForm = () => {
     setForm(EMPTY_FORM);
     setEditingId(null);
     setImagePreview("");
+    setImageFile(null);
   };
 
   const selectImage = (event) => {
@@ -51,24 +56,9 @@ export default function AdminProducts({ products, setProducts }) {
       event.target.value = "";
       return;
     }
-    if (file.size > MAX_IMAGE_SIZE) {
-      setMessage("Choose an image smaller than 1 MB.");
-      event.target.value = "";
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result !== "string") {
-        setMessage("Unable to read the selected image.");
-        return;
-      }
-      setForm((current) => ({ ...current, image: reader.result }));
-      setImagePreview(reader.result);
-      setMessage("");
-    };
-    reader.onerror = () => setMessage("Unable to read the selected image.");
-    reader.readAsDataURL(file);
+    setImageFile(file);
+    setImagePreview(URL.createObjectURL(file));
+    setMessage("");
     event.target.value = "";
   };
 
@@ -90,24 +80,34 @@ export default function AdminProducts({ products, setProducts }) {
       return;
     }
 
-    const productDetails = {
-      name,
-      category: form.category,
-      price,
-      stock,
-      ...(editingId === null
-        ? { image: form.image || DEFAULT_IMAGE }
-        : form.image
-          ? { image: form.image }
-          : {}),
-      ...(form.category === "Books" && {
-        series: form.series || UNASSIGNED_SERIES
-      })
-    };
-
     setSaving(true);
     setMessage("");
+    let uploadedImageId = "";
     try {
+      const uploadedImage = imageFile
+        ? await apiRequest("/api/admin/product-images", {
+          method: "POST",
+          headers: { "Content-Type": imageFile.type },
+          body: imageFile
+        })
+        : null;
+      uploadedImageId = uploadedImage?.id || "";
+
+      const productDetails = {
+        name,
+        category: form.category,
+        price,
+        stock,
+        ...(editingId === null
+          ? { image: uploadedImage?.image || DEFAULT_IMAGE }
+          : uploadedImage
+            ? { image: uploadedImage.image }
+            : {}),
+        ...(form.category === "Books" && {
+          series: form.series || UNASSIGNED_SERIES
+        })
+      };
+
       if (editingId !== null) {
         const result = await apiRequest(
           `/api/admin/products/${encodeURIComponent(editingId)}`,
@@ -128,8 +128,19 @@ export default function AdminProducts({ products, setProducts }) {
         setProducts((currentProducts) => [...currentProducts, result.product]);
         setMessage(`${name} added.`);
       }
+      uploadedImageId = "";
       resetForm();
     } catch (error) {
+      if (uploadedImageId) {
+        try {
+          await apiRequest(
+            `/api/admin/product-images/${encodeURIComponent(uploadedImageId)}`,
+            { method: "DELETE" }
+          );
+        } catch (cleanupError) {
+          console.error("Unable to clean up an unused product image.", cleanupError);
+        }
+      }
       setMessage(error.message);
     } finally {
       setSaving(false);
@@ -144,8 +155,8 @@ export default function AdminProducts({ products, setProducts }) {
       series: product.series || "",
       price: String(product.price),
       stock: String(product.stock),
-      image: ""
     });
+    setImageFile(null);
     setImagePreview(product.image || "");
     setMessage("");
   };
@@ -265,11 +276,11 @@ export default function AdminProducts({ products, setProducts }) {
               onChange={selectImage}
             />
             <span className="admin-image-hint">
-              {form.image
+              {imageFile
                 ? "New image selected."
                 : editingId !== null
                   ? "Choose a file to replace the current image."
-                  : "Optional. PNG, JPEG, WEBP, or GIF up to 1 MB."}
+                  : "Optional. PNG, JPEG, WEBP, or GIF."}
             </span>
           </label>
           {imagePreview && (

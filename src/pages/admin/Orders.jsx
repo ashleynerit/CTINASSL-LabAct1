@@ -36,10 +36,15 @@ export default function Orders({ orders, setOrders, refreshProducts }) {
     .filter((order) => statusFilter === "All" || order.status === statusFilter)
     .filter((order) => {
       const itemNames = (order.items || []).map((item) => item.name).join(" ");
+      const deliveryDetails = order.deliveryDetails || {};
       const searchableText = [
         order.id,
         order.customerName,
         order.email,
+        deliveryDetails.recipientName,
+        deliveryDetails.contactNumber,
+        deliveryDetails.address,
+        order.paymentMethod,
         itemNames
       ].join(" ").toLowerCase();
       return searchableText.includes(query.toLowerCase());
@@ -140,44 +145,69 @@ export default function Orders({ orders, setOrders, refreshProducts }) {
               </tr>
             </thead>
             <tbody>
-              {filteredOrders.map((order) => (
-                <tr key={order.id}>
-                  <td>#{order.id}</td>
-                  <td>
-                    <strong>{order.customerName || "Customer"}</strong>
-                    <span className="admin-cell-secondary">{order.email}</span>
-                  </td>
-                  <td>{formatDate(order.date)}</td>
-                  <td>
-                    <details className="admin-order-details">
-                      <summary>{(order.items || []).length} item(s)</summary>
-                      <ul>
-                        {(order.items || []).map((item) => (
-                          <li key={`${order.id}-${item.id}`}>
-                            {item.name} × {item.quantity}
-                          </li>
+              {filteredOrders.map((order) => {
+                const deliveryDetails = order.deliveryDetails || {};
+                return (
+                  <tr key={order.id}>
+                    <td>#{order.id}</td>
+                    <td>
+                      <strong>{order.customerName || "Customer"}</strong>
+                      <span className="admin-cell-secondary">{order.email}</span>
+                    </td>
+                    <td>{formatDate(order.date)}</td>
+                    <td>
+                      <details className="admin-order-details">
+                        <summary>
+                          {(order.items || []).length} item(s), delivery and payment
+                        </summary>
+                        <p>
+                          <strong>Recipient:</strong>{" "}
+                          {deliveryDetails.recipientName || order.customerName || "Not recorded"}
+                        </p>
+                        <p>
+                          <strong>Contact:</strong>{" "}
+                          {deliveryDetails.contactNumber || "Not recorded"}
+                        </p>
+                        <p>
+                          <strong>Delivery address:</strong>{" "}
+                          {deliveryDetails.address || "Address not recorded"}
+                        </p>
+                        <p>
+                          <strong>Payment:</strong>{" "}
+                          {{
+                            cash_on_delivery: "Cash on Delivery",
+                            gcash: "GCash",
+                            bank_transfer: "Bank transfer"
+                          }[order.paymentMethod] || "Not recorded"}
+                        </p>
+                        <ul>
+                          {(order.items || []).map((item) => (
+                            <li key={`${order.id}-${item.id}`}>
+                              {item.name} × {item.quantity}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    </td>
+                    <td>{formatCurrency(order.total)}</td>
+                    <td>
+                      <select
+                        className={`admin-status-select status-${String(order.status).toLowerCase()}`}
+                        aria-label={`Update status for order ${order.id}`}
+                        value={order.status}
+                        disabled={order.status === "Cancelled" || updatingOrderId !== null}
+                        onChange={(event) =>
+                          updateOrderStatus(order, event.target.value)
+                        }
+                      >
+                        {getStatusOptions(order.status).map((status) => (
+                          <option key={status}>{status}</option>
                         ))}
-                      </ul>
-                    </details>
-                  </td>
-                  <td>{formatCurrency(order.total)}</td>
-                  <td>
-                    <select
-                      className={`admin-status-select status-${String(order.status).toLowerCase()}`}
-                      aria-label={`Update status for order ${order.id}`}
-                      value={order.status}
-                      disabled={order.status === "Cancelled" || updatingOrderId !== null}
-                      onChange={(event) =>
-                        updateOrderStatus(order, event.target.value)
-                      }
-                    >
-                      {getStatusOptions(order.status).map((status) => (
-                        <option key={status}>{status}</option>
-                      ))}
-                    </select>
-                  </td>
-                </tr>
-              ))}
+                      </select>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
