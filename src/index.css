@@ -191,9 +191,37 @@ button {
   align-items: center;
 }
 
+.cart-flight-item {
+  position: fixed;
+  z-index: 100;
+  width: 48px;
+  height: 48px;
+  border: 2px solid #fffce6;
+  border-radius: 12px;
+  object-fit: cover;
+  pointer-events: none;
+  animation: cart-flight 800ms cubic-bezier(0.35, 0, 0.65, 1) forwards;
+}
+
+@keyframes cart-flight {
+  0% {
+    transform: translate(0, 0) scale(1) rotate(0);
+    opacity: 1;
+  }
+
+  70% {
+    opacity: 1;
+  }
+
+  100% {
+    transform: translate(var(--cart-flight-x), var(--cart-flight-y)) scale(0.25) rotate(16deg);
+    opacity: 0.2;
+  }
+}
+
 .nav-divider {
-  width: 40px;
-  border-top: 1px solid rgb(255 252 230 / 55%);
+  flex: 0 0 16px;
+  border-top: 1px solid #fff;
 }
 
 .login-link {
@@ -920,8 +948,13 @@ button {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .auth-daffodil {
+  .auth-daffodil,
+  .hero-icon {
     animation: none;
+  }
+
+  .cart-flight-item {
+    animation-duration: 1ms;
   }
 }
 

@@ -134,7 +134,7 @@ export function CartProvider({ children }) {
     if (cartLoading || cartError ||
       readyUserKeyRef.current !== (user?.id || "guest")) {
       alert(cartError || "Your cart is still loading. Please try again in a moment.");
-      return;
+      return false;
     }
 
     setCart((previousCart) => {
@@ -151,7 +151,7 @@ export function CartProvider({ children }) {
       return [...previousCart, { ...product, quantity: 1 }];
     });
 
-    alert("Product added to cart!");
+    return true;
   };
 
   return (

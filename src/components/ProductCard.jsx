@@ -10,7 +10,7 @@ export default function ProductCard({ product, addToCart }) {
           <button
             className="primary-btn full-btn"
             disabled={product.stock <= 0}
-            onClick={() => addToCart(product)}
+            onClick={(event) => addToCart(product, event.currentTarget)}
           >
             {product.stock <= 0 ? "OUT OF STOCK" : "ADD TO CART"}
           </button>

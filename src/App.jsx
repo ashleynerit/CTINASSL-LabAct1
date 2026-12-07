@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BrowserRouter,
   Navigate,
@@ -49,8 +49,40 @@ function AppLayout() {
   const [orders, setOrders] = useState([]);
   const [productsLoading, setProductsLoading] = useState(true);
   const [dataError, setDataError] = useState("");
+  const [cartFlight, setCartFlight] = useState(null);
+  const cartFlightTimerRef = useRef(null);
   const location = useLocation();
   const navigate = useNavigate();
+
+  const addProductToCart = useCallback((product, source) => {
+    if (!addToCart(product)) return;
+
+    const cartLink = document.querySelector(".cart-link");
+    if (!cartLink || !source) return;
+
+    const sourceBounds = source.getBoundingClientRect();
+    const cartBounds = cartLink.getBoundingClientRect();
+    const iconSize = 48;
+    setCartFlight({
+      id: `${product.id}-${Date.now()}`,
+      image: product.image,
+      left: sourceBounds.left + sourceBounds.width / 2 - iconSize / 2,
+      top: sourceBounds.top + sourceBounds.height / 2 - iconSize / 2,
+      offsetX: cartBounds.left + cartBounds.width / 2 -
+        (sourceBounds.left + sourceBounds.width / 2),
+      offsetY: cartBounds.top + cartBounds.height / 2 -
+        (sourceBounds.top + sourceBounds.height / 2)
+    });
+
+    window.clearTimeout(cartFlightTimerRef.current);
+    cartFlightTimerRef.current = window.setTimeout(() => {
+      setCartFlight(null);
+    }, 850);
+  }, [addToCart]);
+
+  useEffect(() => () => {
+    window.clearTimeout(cartFlightTimerRef.current);
+  }, []);
 
   const refreshProducts = useCallback(async () => {
     try {
@@ -152,6 +184,21 @@ function AppLayout() {
             />
           )
       )}
+      {cartFlight && (
+        <img
+          key={cartFlight.id}
+          className="cart-flight-item"
+          src={cartFlight.image}
+          alt=""
+          aria-hidden="true"
+          style={{
+            left: `${cartFlight.left}px`,
+            top: `${cartFlight.top}px`,
+            "--cart-flight-x": `${cartFlight.offsetX}px`,
+            "--cart-flight-y": `${cartFlight.offsetY}px`
+          }}
+        />
+      )}
 
       <div className="site-content">
         {(authError || dataError || cartError) && (
@@ -170,7 +217,7 @@ function AppLayout() {
               />
             }
           />
-          <Route path="/store" element={<Store products={products} addToCart={addToCart} />} />
+          <Route path="/store" element={<Store products={products} addToCart={addProductToCart} />} />
           <Route path="/about" element={<About />} />
           <Route
             path="/account"
