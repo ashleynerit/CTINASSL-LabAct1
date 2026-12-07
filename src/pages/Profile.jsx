@@ -1,6 +1,15 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { apiRequest } from "../utils/api";
+import OrderMonitoring from "../components/OrderMonitoring";
+
+const getDeliveryDetails = (user) => ({
+  recipientName: user?.deliveryDetails?.recipientName || user?.name || "",
+  contactNumber: user?.deliveryDetails?.contactNumber || "",
+  houseNumber: user?.deliveryDetails?.houseNumber || "",
+  barangay: user?.deliveryDetails?.barangay || "",
+  city: user?.deliveryDetails?.city || "",
+  province: user?.deliveryDetails?.province || ""
+});
 
 export default function Profile({ user, cart, updateProfile, deleteAccount }) {
   const navigate = useNavigate();
@@ -8,37 +17,18 @@ export default function Profile({ user, cart, updateProfile, deleteAccount }) {
   const [uploadError, setUploadError] = useState("");
   const [deleteError, setDeleteError] = useState("");
   const [deletingAccount, setDeletingAccount] = useState(false);
-  const [orders, setOrders] = useState([]);
-  const [ordersLoading, setOrdersLoading] = useState(Boolean(user));
-  const [ordersError, setOrdersError] = useState("");
-
-  useEffect(() => {
-    if (!user) return undefined;
-
-    let active = true;
-    apiRequest("/api/orders/mine")
-      .then((result) => {
-        if (active) {
-          setOrders(result.orders);
-          setOrdersError("");
-        }
-      })
-      .catch((error) => {
-        if (active) setOrdersError(error.message);
-      })
-      .finally(() => {
-        if (active) setOrdersLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [user]);
+  const [deliveryDetails, setDeliveryDetails] = useState(() =>
+    getDeliveryDetails(user)
+  );
+  const [editingDeliveryDetails, setEditingDeliveryDetails] = useState(false);
+  const [savingDeliveryDetails, setSavingDeliveryDetails] = useState(false);
+  const [deliveryDetailsError, setDeliveryDetailsError] = useState("");
+  const [deliveryDetailsMessage, setDeliveryDetailsMessage] = useState("");
 
   if (!user) {
     return (
       <div className="section">
-        <h2>Please log in to view your profile.</h2>
+        <h2>Please log in to view your account.</h2>
         <Link to="/login">Log In</Link>
       </div>
     );
@@ -99,9 +89,44 @@ export default function Profile({ user, cart, updateProfile, deleteAccount }) {
     }
   };
 
+  const handleDeliveryDetailsChange = (event) => {
+    const { name, value } = event.target;
+    setDeliveryDetails((currentDetails) => ({
+      ...currentDetails,
+      [name]: value
+    }));
+  };
+
+  const handleDeliveryDetailsSubmit = async (event) => {
+    event.preventDefault();
+    const details = Object.fromEntries(
+      Object.entries(deliveryDetails).map(([field, value]) => [field, value.trim()])
+    );
+    if (Object.values(details).some((value) => !value)) {
+      setDeliveryDetailsError("Complete all delivery details before saving.");
+      return;
+    }
+
+    setDeliveryDetailsError("");
+    setDeliveryDetailsMessage("");
+    setSavingDeliveryDetails(true);
+    try {
+      await updateProfile({ deliveryDetails: details });
+      setDeliveryDetails(details);
+      setDeliveryDetailsMessage(
+        "Delivery details saved. Checkout will use these details by default."
+      );
+      setEditingDeliveryDetails(false);
+    } catch (error) {
+      setDeliveryDetailsError(error.message);
+    } finally {
+      setSavingDeliveryDetails(false);
+    }
+  };
+
   return (
     <main className="section">
-      <h1>My Profile</h1>
+      <h1>My Account</h1>
       <div className="profile-overview">
         <section className="profile-card profile-card-user">
           <div className="profile-avatar">
@@ -144,26 +169,147 @@ export default function Profile({ user, cart, updateProfile, deleteAccount }) {
         </section>
       </div>
 
+      <section className="profile-card profile-delivery-card">
+        <div className="profile-delivery-heading">
+          <div>
+            <h2>Default delivery details</h2>
+            <p>These details will be filled in automatically at checkout.</p>
+          </div>
+          {!editingDeliveryDetails && (
+            <button
+              className="secondary-btn"
+              type="button"
+              onClick={() => {
+                setDeliveryDetailsError("");
+                setDeliveryDetailsMessage("");
+                setEditingDeliveryDetails(true);
+              }}
+            >
+              Edit Delivery Details
+            </button>
+          )}
+        </div>
+        {deliveryDetailsMessage && !editingDeliveryDetails && (
+          <p className="profile-save-message profile-delivery-message" role="status">
+            {deliveryDetailsMessage}
+          </p>
+        )}
+        {editingDeliveryDetails && (
+          <form className="profile-delivery-form" onSubmit={handleDeliveryDetailsSubmit}>
+            <div className="form-group">
+              <label htmlFor="account-recipient-name">Recipient name</label>
+              <input
+                id="account-recipient-name"
+                name="recipientName"
+                type="text"
+                autoComplete="name"
+                maxLength={100}
+                value={deliveryDetails.recipientName}
+                onChange={handleDeliveryDetailsChange}
+                required
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="account-contact-number">Contact number</label>
+              <input
+                id="account-contact-number"
+                name="contactNumber"
+                type="tel"
+                autoComplete="tel"
+                maxLength={30}
+                value={deliveryDetails.contactNumber}
+                onChange={handleDeliveryDetailsChange}
+                required
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="account-house-number">House number</label>
+              <input
+                id="account-house-number"
+                name="houseNumber"
+                type="text"
+                autoComplete="address-line1"
+                maxLength={100}
+                value={deliveryDetails.houseNumber}
+                onChange={handleDeliveryDetailsChange}
+                required
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="account-barangay">Barangay</label>
+              <input
+                id="account-barangay"
+                name="barangay"
+                type="text"
+                autoComplete="address-level3"
+                maxLength={100}
+                value={deliveryDetails.barangay}
+                onChange={handleDeliveryDetailsChange}
+                required
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="account-city">City</label>
+              <input
+                id="account-city"
+                name="city"
+                type="text"
+                autoComplete="address-level2"
+                maxLength={100}
+                value={deliveryDetails.city}
+                onChange={handleDeliveryDetailsChange}
+                required
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="account-province">Province</label>
+              <input
+                id="account-province"
+                name="province"
+                type="text"
+                autoComplete="address-level1"
+                maxLength={100}
+                value={deliveryDetails.province}
+                onChange={handleDeliveryDetailsChange}
+                required
+              />
+            </div>
+            <div className="profile-delivery-actions">
+              {deliveryDetailsError && (
+                <p className="profile-picture-error" role="alert">
+                  {deliveryDetailsError}
+                </p>
+              )}
+              <button
+                className="primary-btn"
+                type="submit"
+                disabled={savingDeliveryDetails}
+              >
+                {savingDeliveryDetails ? "SAVING..." : "SAVE DELIVERY DETAILS"}
+              </button>
+              <button
+                className="secondary-btn"
+                type="button"
+                onClick={() => {
+                  setDeliveryDetails(getDeliveryDetails(user));
+                  setDeliveryDetailsError("");
+                  setEditingDeliveryDetails(false);
+                }}
+                disabled={savingDeliveryDetails}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+      </section>
+
       {profileMessage && (
         <p className="profile-save-message" role="status">{profileMessage}</p>
       )}
 
       <hr className="profile-divider" />
-      <h2>My Purchases</h2>
-      {ordersLoading && <p role="status">Loading your orders...</p>}
-      {ordersError && (
-        <p className="profile-picture-error" role="alert">{ordersError}</p>
-      )}
-      {!ordersLoading && !ordersError && orders.length === 0 && (
-        <p>You have not placed any orders yet.</p>
-      )}
-      {orders.map((order) => (
-        <div className="order-row" key={order.id}>
-          <span>Order #{order.id}</span>
-          <span>₱{Number(order.total).toFixed(2)}</span>
-          <span>{order.status}</span>
-        </div>
-      ))}
+      <OrderMonitoring />
 
       <p className="muted">
         Your shopping cart contains {cart.length} different products.

@@ -42,7 +42,8 @@ const publicUser = (user) => ({
   name: user.name,
   email: user.email,
   role: user.role,
-  profilePicture: user.profilePicture || null
+  profilePicture: user.profilePicture || null,
+  deliveryDetails: user.deliveryDetails || null
 });
 
 const serializeProduct = (product) => ({
@@ -482,6 +483,43 @@ app.patch("/api/auth/profile", requireAuth, asyncRoute(async (request, response)
       throw new HttpError(400, "Choose a valid profile picture.");
     }
   }
+  if (request.body?.deliveryDetails !== undefined) {
+    const requestedDetails = request.body.deliveryDetails;
+    const deliveryDetails = {
+      recipientName: typeof requestedDetails?.recipientName === "string"
+        ? requestedDetails.recipientName.trim()
+        : "",
+      contactNumber: typeof requestedDetails?.contactNumber === "string"
+        ? requestedDetails.contactNumber.trim()
+        : "",
+      houseNumber: typeof requestedDetails?.houseNumber === "string"
+        ? requestedDetails.houseNumber.trim()
+        : "",
+      barangay: typeof requestedDetails?.barangay === "string"
+        ? requestedDetails.barangay.trim()
+        : "",
+      city: typeof requestedDetails?.city === "string"
+        ? requestedDetails.city.trim()
+        : "",
+      province: typeof requestedDetails?.province === "string"
+        ? requestedDetails.province.trim()
+        : ""
+    };
+    const phoneDigits = deliveryDetails.contactNumber.replace(/\D/g, "");
+    if (!deliveryDetails.recipientName || deliveryDetails.recipientName.length > 100) {
+      throw new HttpError(400, "Enter a recipient name of 1 to 100 characters.");
+    }
+    if (!/^[+0-9().\-\s]+$/.test(deliveryDetails.contactNumber) ||
+      phoneDigits.length < 7 || deliveryDetails.contactNumber.length > 30) {
+      throw new HttpError(400, "Enter a valid contact number.");
+    }
+    if (["houseNumber", "barangay", "city", "province"].some((field) =>
+      !deliveryDetails[field] || deliveryDetails[field].length > 100
+    )) {
+      throw new HttpError(400, "Complete each delivery address field with no more than 100 characters.");
+    }
+    updates.deliveryDetails = deliveryDetails;
+  }
   if (Object.keys(updates).length === 0) {
     throw new HttpError(400, "No profile changes were provided.");
   }
@@ -778,6 +816,37 @@ app.get("/api/orders/mine", requireAuth, asyncRoute(async (request, response) =>
   response.json({ orders: orders.map(serializeOrder) });
 }));
 
+app.patch("/api/orders/:id/received", requireAuth, asyncRoute(async (request, response) => {
+  if (!ObjectId.isValid(request.params.id)) {
+    throw new HttpError(400, "Invalid order ID.");
+  }
+
+  const orderId = new ObjectId(request.params.id);
+  const customerId = request.user._id.toString();
+  const orderCollection = database.collection("orders");
+  const order = await orderCollection.findOne({ _id: orderId, customerId });
+  if (!order) {
+    throw new HttpError(404, "Order not found.");
+  }
+  if (order.status !== "Completed") {
+    throw new HttpError(409, "Only completed orders can be marked as received.");
+  }
+
+  const updateResult = await orderCollection.updateOne(
+    { _id: orderId, customerId, status: "Completed" },
+    { $set: { status: "Received", updatedAt: new Date() } }
+  );
+  if (updateResult.modifiedCount !== 1) {
+    throw new HttpError(409, "The order changed; refresh and try again.");
+  }
+
+  const updatedOrder = await orderCollection.findOne({ _id: orderId, customerId });
+  if (!updatedOrder) {
+    throw new HttpError(404, "Order not found.");
+  }
+  response.json({ order: serializeOrder(updatedOrder) });
+}));
+
 app.post("/api/orders", requireAuth, asyncRoute(async (request, response) => {
   const requestedDelivery = request.body?.deliveryDetails;
   const deliveryDetails = {
@@ -951,6 +1020,7 @@ app.patch("/api/admin/orders/:id/status", requireAdmin, asyncRoute(async (reques
     Processing: ["Shipped", "Completed", "Cancelled"],
     Shipped: ["Completed", "Cancelled"],
     Completed: ["Cancelled"],
+    Received: [],
     Cancelled: []
   };
   if (!allowedNextStatuses[order.status]?.includes(nextStatus)) {

@@ -24,7 +24,8 @@ export function Navbar({ cartCount, user, logout }) {
           <span>{cartCount}</span>
         </Link>
 
-        {user && <NavLink to="/profile">My Profile</NavLink>}
+        {user && <span className="nav-divider" aria-hidden="true" />}
+        {user && <NavLink to="/account">My Account</NavLink>}
 
         {user ? (
           <button onClick={logout} className="nav-button">
@@ -48,6 +49,7 @@ export function AdminNavbar({ logout }) {
       <div className="nav-links">
         <NavLink to="/admin" end>Dashboard</NavLink>
         <NavLink to="/admin/orders">Orders</NavLink>
+        <NavLink to="/admin/order-history">Order History</NavLink>
         <NavLink to="/admin/products">Products</NavLink>
         <NavLink to="/admin/inventory">Inventory</NavLink>
         <NavLink to="/admin/sales">Sales</NavLink>

@@ -19,7 +19,9 @@ const formatDate = (value) => {
 
 export default function AdminDashboard({ products, orders }) {
   const pendingOrders = orders.filter((order) => order.status === "Pending");
-  const completedOrders = orders.filter((order) => order.status === "Completed");
+  const completedOrders = orders.filter(
+    (order) => order.status === "Completed" || order.status === "Received"
+  );
   const totalSales = completedOrders.reduce(
     (sum, order) => sum + Number(order.total || 0),
     0

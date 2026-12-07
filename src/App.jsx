@@ -12,6 +12,7 @@ import { AuthProvider, useAuth } from "./Context/AuthContext";
 import { CartProvider, useCart } from "./Context/CartContext";
 import About from "./pages/About";
 import Cart from "./pages/Cart";
+import Checkout from "./pages/Checkout";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Profile from "./pages/Profile";
@@ -19,6 +20,7 @@ import Signup from "./pages/Signup";
 import Store from "./pages/Store";
 import Dashboard from "./pages/admin/Dashboard";
 import Inventory from "./pages/admin/Inventory";
+import OrderHistory from "./pages/admin/OrderHistory";
 import Orders from "./pages/admin/Orders";
 import Products from "./pages/admin/Products";
 import Sales from "./pages/admin/Sales";
@@ -171,7 +173,7 @@ function AppLayout() {
           <Route path="/store" element={<Store products={products} addToCart={addToCart} />} />
           <Route path="/about" element={<About />} />
           <Route
-            path="/profile"
+            path="/account"
             element={authLoading
               ? loadingMessage("Restoring your account...")
               : (
@@ -184,6 +186,8 @@ function AppLayout() {
                 />
               )}
           />
+          <Route path="/profile" element={<Navigate to="/account" replace />} />
+          <Route path="/my-purchases" element={<Navigate to="/account" replace />} />
           <Route
             path="/cart"
             element={
@@ -192,15 +196,31 @@ function AppLayout() {
                 cart={cart}
                 setCart={setCart}
                 user={user}
-                products={products}
-                productsLoading={productsLoading}
                 cartLoading={cartLoading}
                 cartSaving={cartSaving}
                 cartError={cartError}
-                setOrders={setOrders}
-                refreshProducts={refreshProducts}
               />
             }
+          />
+          <Route
+            path="/checkout"
+            element={authLoading
+              ? loadingMessage("Restoring your account...")
+              : (
+                <Checkout
+                  key={user?.id || "signed-out"}
+                  cart={cart}
+                  setCart={setCart}
+                  user={user}
+                  products={products}
+                  productsLoading={productsLoading}
+                  cartLoading={cartLoading}
+                  cartSaving={cartSaving}
+                  cartError={cartError}
+                  setOrders={setOrders}
+                  refreshProducts={refreshProducts}
+                />
+              )}
           />
           <Route
             path="/login"
@@ -240,6 +260,10 @@ function AppLayout() {
                 refreshProducts={refreshProducts}
               />
             )}
+          />
+          <Route
+            path="/admin/order-history"
+            element={adminPage(<OrderHistory orders={orders} />)}
           />
           <Route path="/admin/sales" element={adminPage(<Sales orders={orders} />)} />
           <Route

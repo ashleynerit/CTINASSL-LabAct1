@@ -94,14 +94,21 @@ export default function Inventory({ products, setProducts }) {
               {filteredProducts.map((product) => {
                 const stock = Number(product.stock);
                 const isLowStock = stock <= LOW_STOCK_THRESHOLD;
+                const stockStatus = stock === 0
+                  ? { label: "Out of stock", className: "out-of-stock" }
+                  : isLowStock
+                    ? { label: "Low stock", className: "low-stock" }
+                    : { label: "In stock", className: "in-stock" };
 
                 return (
                   <tr key={product.id}>
                     <td>
-                      <strong>{product.name}</strong>
-                      {isLowStock && (
-                        <span className="low-stock-label">Low stock</span>
-                      )}
+                      <div className="inventory-item-details">
+                        <strong>{product.name}</strong>
+                        <span className={`inventory-status-badge inventory-status-${stockStatus.className}`}>
+                          {stockStatus.label}
+                        </span>
+                      </div>
                     </td>
                     <td>{getProductIdLabel(product)}</td>
                     <td>

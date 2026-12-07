@@ -11,7 +11,9 @@ const formatDate = (value) => {
 };
 
 export default function Sales({ orders }) {
-  const completedOrders = orders.filter((order) => order.status === "Completed");
+  const completedOrders = orders.filter(
+    (order) => order.status === "Completed" || order.status === "Received"
+  );
   const revenue = completedOrders.reduce(
     (sum, order) => sum + Number(order.total || 0),
     0

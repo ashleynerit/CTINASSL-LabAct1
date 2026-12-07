@@ -336,7 +336,18 @@ export default function AdminProducts({ products, setProducts }) {
                 {products.map((product) => (
                   <tr key={product.id}>
                     <td>{getProductIdLabel(product)}</td>
-                    <td>{product.name}</td>
+                    <td>
+                      <div className="admin-product-item">
+                        {product.image && (
+                          <img
+                            className="admin-product-thumbnail"
+                            src={product.image}
+                            alt=""
+                          />
+                        )}
+                        <span>{product.name}</span>
+                      </div>
+                    </td>
                     <td>
                       {product.category}
                       {product.series ? ` · ${product.series}` : ""}
