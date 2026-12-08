@@ -299,7 +299,7 @@ button {
   padding: 11px 20px;
   border-radius: 5px;
   font-weight: 700;
-  font-size: 12px;
+  font-size: 14px;
   letter-spacing: 1px;
   transition: 0.2s;
 }
@@ -626,6 +626,14 @@ button {
   user-select: none;
 }
 
+.auth-daffodil-secondary {
+  left: 40%;
+  width: clamp(90px, 15vw, 195px);
+  max-height: 34vh;
+  transform-origin: 80% 95%;
+  animation-name: auth-daffodil-sway-mirrored;
+}
+
 @keyframes auth-daffodil-sway {
   0%,
   100% {
@@ -634,6 +642,17 @@ button {
 
   50% {
     transform: rotate(1deg);
+  }
+}
+
+@keyframes auth-daffodil-sway-mirrored {
+  0%,
+  100% {
+    transform: scaleX(-1) rotate(-1deg);
+  }
+
+  50% {
+    transform: scaleX(-1) rotate(1deg);
   }
 }
 
@@ -844,6 +863,12 @@ button {
     max-height: 30vh;
   }
 
+  .auth-daffodil-secondary {
+    left: 4%;
+    width: clamp(90px, 27vw, 158px);
+    max-height: 22.5vh;
+  }
+
   .auth-form-container {
     width: 100%;
     max-width: 440px;
@@ -949,6 +974,7 @@ button {
 
 @media (prefers-reduced-motion: reduce) {
   .auth-daffodil,
+  .auth-daffodil-secondary,
   .hero-icon {
     animation: none;
   }
@@ -1004,6 +1030,18 @@ button {
   margin: 18px 0;
 }
 
+.profile-page-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.profile-page-heading h1 {
+  margin: 0;
+}
+
 .profile-card-user {
   display: flex;
   align-items: center;
@@ -1013,7 +1051,7 @@ button {
 
 .profile-overview {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(230px, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
 }
 
@@ -2340,8 +2378,16 @@ button {
   font-weight: 700;
 }
 
-.admin-product-form .admin-product-image-field {
+.admin-product-upload-row {
+  display: grid;
   grid-column: span 2;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+}
+
+.admin-product-submit-actions {
+  padding-top: 21px;
 }
 
 .admin-image-hint {
@@ -2644,6 +2690,15 @@ button {
 
   .admin-product-form .admin-product-image-field {
     grid-column: auto;
+  }
+
+  .admin-product-upload-row {
+    grid-column: auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-product-submit-actions {
+    padding-top: 0;
   }
 
   .admin-toolbar {

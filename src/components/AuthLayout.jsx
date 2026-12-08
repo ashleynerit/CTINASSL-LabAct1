@@ -43,6 +43,11 @@ function AuthLayout({
           src="/images/daffodil.png"
           alt=""
         />
+        <img
+          className="auth-daffodil auth-daffodil-secondary"
+          src="/images/daffodil.png"
+          alt=""
+        />
       </div>
     </div>
   );

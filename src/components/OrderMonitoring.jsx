@@ -200,7 +200,7 @@ export default function OrderMonitoring() {
           <p>Monitor the progress of your orders.</p>
         </div>
         <button
-          className="secondary-btn"
+          className="primary-btn"
           type="button"
           onClick={refreshOrders}
           disabled={ordersLoading || refreshing || receivingOrderId !== null}

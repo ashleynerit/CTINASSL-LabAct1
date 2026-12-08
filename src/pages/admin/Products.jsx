@@ -268,21 +268,41 @@ export default function AdminProducts({ products, setProducts }) {
               required
             />
           </label>
-          <label className="admin-product-image-field">
-            Upload product image
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
-              onChange={selectImage}
-            />
-            <span className="admin-image-hint">
-              {imageFile
-                ? "New image selected."
-                : editingId !== null
-                  ? "Choose a file to replace the current image."
-                  : "Optional. PNG, JPEG, WEBP, or GIF."}
-            </span>
-          </label>
+          <div className="admin-product-upload-row">
+            <label className="admin-product-image-field">
+              Upload product image
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                onChange={selectImage}
+              />
+              <span className="admin-image-hint">
+                {imageFile
+                  ? "New image selected."
+                  : editingId !== null
+                    ? "Choose a file to replace the current image."
+                    : "Optional. PNG, JPEG, WEBP, or GIF."}
+              </span>
+            </label>
+            <div className="admin-form-actions admin-product-submit-actions">
+              <button className="primary-btn" type="submit" disabled={saving}>
+                {saving
+                  ? "SAVING..."
+                  : editingId !== null
+                    ? "SAVE CHANGES"
+                    : "ADD PRODUCT"}
+              </button>
+              {editingId !== null && (
+                <button
+                  className="admin-button admin-button-secondary"
+                  type="button"
+                  onClick={resetForm}
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
+          </div>
           {imagePreview && (
             <img
               className="admin-product-image-preview"
@@ -290,24 +310,6 @@ export default function AdminProducts({ products, setProducts }) {
               alt="Product image preview"
             />
           )}
-          <div className="admin-form-actions">
-            <button className="primary-btn" type="submit" disabled={saving}>
-              {saving
-                ? "SAVING..."
-                : editingId !== null
-                  ? "SAVE CHANGES"
-                  : "ADD PRODUCT"}
-            </button>
-            {editingId !== null && (
-              <button
-                className="admin-button admin-button-secondary"
-                type="button"
-                onClick={resetForm}
-              >
-                Cancel
-              </button>
-            )}
-          </div>
         </form>
         {message && <p className="admin-feedback" role="status">{message}</p>}
       </section>

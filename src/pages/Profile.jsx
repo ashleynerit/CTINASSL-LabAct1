@@ -126,8 +126,22 @@ export default function Profile({ user, cart, updateProfile, deleteAccount }) {
 
   return (
     <main className="section">
-      <h1>My Account</h1>
-      <div className="profile-overview">
+      <header className="profile-page-heading">
+        <h1>My Account</h1>
+        <button
+          type="button"
+          className="admin-button admin-button-danger"
+          onClick={handleDeleteAccount}
+          disabled={deletingAccount}
+        >
+          {deletingAccount ? "Deleting account..." : "Delete my account"}
+        </button>
+      </header>
+      {deleteError && (
+        <p className="profile-picture-error" role="alert">{deleteError}</p>
+      )}
+      <div className="profile-account-layout">
+        <div className="profile-overview">
         <section className="profile-card profile-card-user">
           <div className="profile-avatar">
             {user.profilePicture
@@ -154,25 +168,12 @@ export default function Profile({ user, cart, updateProfile, deleteAccount }) {
             )}
           </div>
         </section>
-        <section className="profile-card profile-delete-card">
-          <button
-            type="button"
-            className="admin-button admin-button-danger"
-            onClick={handleDeleteAccount}
-            disabled={deletingAccount}
-          >
-            {deletingAccount ? "Deleting account..." : "Delete my account"}
-          </button>
-          {deleteError && (
-            <p className="profile-picture-error" role="alert">{deleteError}</p>
-          )}
-        </section>
-      </div>
+        </div>
 
-      <section className="profile-card profile-delivery-card">
+        <section className="profile-card profile-delivery-card">
         <div className="profile-delivery-heading">
           <div>
-            <h2>Default delivery details</h2>
+            <h3>Default delivery details</h3>
             <p>These details will be filled in automatically at checkout.</p>
           </div>
           {!editingDeliveryDetails && (
@@ -302,7 +303,8 @@ export default function Profile({ user, cart, updateProfile, deleteAccount }) {
             </div>
           </form>
         )}
-      </section>
+        </section>
+      </div>
 
       {profileMessage && (
         <p className="profile-save-message" role="status">{profileMessage}</p>
